@@ -149,7 +149,7 @@ function Detail({ group, owned, manual, t, onChange }: {
       {(owned.unknownPurchase > 0 || owned.unpriced > 0) && (
         <p className="note">
           {owned.cards} cartes de la saison en galerie.
-          {owned.unknownPurchase > 0 && ` ${owned.unknownPurchase} sans prix d’achat connu (récompense, échange) : comptées 0 €.`}
+          {owned.unknownPurchase > 0 && ` ${owned.unknownPurchase} sans prix d’achat connu (récompense, échange) : comptées 0 €, à saisir dans Mon effectif.`}
           {owned.unpriced > 0 && ` ${owned.unpriced} sans prix actuel (joueur non suivi) : hors valeur.`}
         </p>
       )}

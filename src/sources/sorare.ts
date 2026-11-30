@@ -340,15 +340,19 @@ export function createSorareClient(apiKey: string | undefined, fetchImpl: typeof
     /** Cartes Limited de la galerie d'un utilisateur (toutes les pages) ; null si le pseudo n'existe pas. */
     async userCards(userSlug: string, rates: ExchangeRates): Promise<SorareUserCard[] | null> {
       type Page = { user: { cards: { pageInfo: { hasNextPage: boolean; endCursor: string | null };
-        nodes: { seasonYear: number | null; anyPlayer: { slug: string; displayName: string; activeClub?: { domesticLeague?: { slug: string } | null } | null } | null; ownershipHistory: { transferType: string | null; amounts: RawAmounts | null }[] }[] } } | null };
+        nodes: { seasonYear: number | null; anyPlayer: { slug: string; displayName: string; activeClub?: { domesticLeague?: { slug: string } | null } | null } | null; ownershipHistory: { transferType: string | null; amounts: RawAmounts | null; deal?: { price?: RawAmounts | null; anyCards?: unknown[] } | null }[] }[] } } | null };
       const cards: SorareUserCard[] = [];
       for (let after: string | null = null; ;) {
         const d: Page = await query<Page>(USER_CARDS_QUERY, { slug: userSlug, after, first: apiKey ? 50 : 8 });
         if (!d.user) return null;
         for (const n of d.user.cards.nodes) {
           const last = n.ownershipHistory.at(-1);
+          // Lot acheté chez Sorare (vente primaire) : pas de prix par carte, seulement celui du lot.
+          // shortcut: lot partagé à parts égales entre ses cartes ; à pondérer par leur valeur si des lots mêlent plusieurs championnats.
+          const lot = toEuros(last?.deal?.price, rates);
+          const share = lot === null ? null : Math.round((lot / Math.max(1, last?.deal?.anyCards?.length ?? 1)) * 100) / 100;
           // Carte craftée (avec des fragments) : rien payé.
-          const purchaseEur = last?.transferType === 'SHARDS' ? 0 : toEuros(last?.amounts, rates);
+          const purchaseEur = last?.transferType === 'SHARDS' ? 0 : toEuros(last?.amounts, rates) ?? share;
           if (n.anyPlayer) {
             cards.push({ playerSlug: n.anyPlayer.slug, playerName: n.anyPlayer.displayName, seasonYear: n.seasonYear, purchaseEur, transferType: last?.transferType ?? null,
               leagueSlug: n.anyPlayer.activeClub?.domesticLeague?.slug ?? null });

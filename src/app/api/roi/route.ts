@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getQueries } from '@/db/queries';
 import { seasonStart } from '@/ingest/leagues';
-import { ROI_GROUPS, emptyManual, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf, type RoiGroup, type RoiOwned } from '@/lib/roi';
+import { ROI_GROUPS, emptyManual, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf, type RoiGroup, type RoiOwned } from '@/lib/roi';
 import { PSEUDO } from '@/lib/squad';
 import { checkCode } from '@/lib/writeCode';
 import { createSorareClient } from '@/sources/sorare';
@@ -14,7 +14,7 @@ const pseudoOf = (req: NextRequest) => {
 };
 
 /**
- * Cartes Limited de la saison en cours possédées, par championnat du club actuel : prix d'achat réel (craft = 0, récompense
+ * Cartes Limited de la saison en cours possédées, par championnat du club actuel : prix d’achat (saisi dans Mon effectif, sinon Sorare ; craft = 0, récompense
  * non comptée) et valeur actuelle (prix de référence), plus les saisies enregistrées. Les Classic sont exclues, à la demande.
  */
 export async function GET(req: NextRequest) {
@@ -32,20 +32,22 @@ export async function GET(req: NextRequest) {
   const season = new Date(seasonStart()).getUTCFullYear();
   const mine = cards.flatMap((c) => { const g = c.seasonYear === season ? roiGroupOf(c.leagueSlug) : null; return g ? [{ ...c, group: g }] : []; });
   const queries = getQueries();
-  const [market, manual, history] = await Promise.all([
+  const [market, manual, history, squad] = await Promise.all([
     mine.length ? queries.getMarketPlayers({ slugs: [...new Set(mine.map((c) => c.playerSlug))] }) : [],
     queries.getRoi(pseudo),
     queries.getRoiHistory(pseudo),
+    queries.getSquad(pseudo),
   ]);
   const bySlug = new Map(market.map((p) => [p.slug, p]));
+  const paid = paidPrices(mine, squad);
   const owned = Object.fromEntries(ROI_GROUPS.map((g) => [g.key, { cards: 0, invested: 0, unknownPurchase: 0, value: 0, unpriced: 0 }])) as Record<RoiGroup, RoiOwned>;
-  for (const c of mine) {
+  for (const [i, c] of mine.entries()) {
     const o = owned[c.group];
     const p = bySlug.get(c.playerSlug);
     const value = p?.price ?? p?.floorInSeason ?? null;
     o.cards += 1;
-    o.invested += c.purchaseEur ?? 0;
-    if (c.purchaseEur === null) o.unknownPurchase += 1;
+    o.invested += paid[i] ?? 0;
+    if (paid[i] === null) o.unknownPurchase += 1;
     if (value === null) o.unpriced += 1; else o.value += value;
   }
   // Saisies d'un ancien format (ou abîmées) ignorées plutôt que de casser la page.

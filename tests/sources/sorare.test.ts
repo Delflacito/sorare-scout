@@ -119,7 +119,9 @@ describe('client Sorare', () => {
     const card = (slug: string, seasonYear: number, amounts: unknown, transferType = 'INSTANT_BUY') =>
       ({ seasonYear, anyPlayer: { slug, displayName: slug.toUpperCase(), activeClub: slug === 'a' ? { domesticLeague: { slug: 'eredivisie' } } : null }, ownershipHistory: [{ transferType: 'SHARDS', amounts: null }, { transferType, amounts }] });
     const f = fakeFetch([[/UserCards/, (v: Record<string, unknown>) => (v.slug === 'inconnu' ? { data: { user: null } } : { data: { user: { cards: v.after
-      ? { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [card('b', 2025, null, 'DIRECT_OFFER'), card('c', 2026, null, 'SHARDS')] }
+      ? { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [card('b', 2025, null, 'DIRECT_OFFER'), card('c', 2026, null, 'SHARDS'),
+        { ...card('d', 2026, null), ownershipHistory: [{ transferType: 'INSTANT_BUY', amounts: null,
+          deal: { price: { eurCents: 3098, usdCents: 3402, gbpCents: null, wei: null }, anyCards: [{ slug: 'd-1' }, { slug: 'e-1' }] } }] }] }
       : { pageInfo: { hasNextPage: true, endCursor: 'p2' }, nodes: [card('a', 2026, { eurCents: 688, usdCents: 767, gbpCents: null, wei: null })] } } } })]]);
     const client = createSorareClient('k', f.impl);
     const rates = { usdToEur: 1, gbpToEur: 1, weiToEur: 0 };
@@ -127,6 +129,7 @@ describe('client Sorare', () => {
       { playerSlug: 'a', playerName: 'A', seasonYear: 2026, purchaseEur: 6.88, transferType: 'INSTANT_BUY', leagueSlug: 'eredivisie' },
       { playerSlug: 'b', playerName: 'B', seasonYear: 2025, purchaseEur: null, transferType: 'DIRECT_OFFER', leagueSlug: null }, // reçue par échange : prix inconnu
       { playerSlug: 'c', playerName: 'C', seasonYear: 2026, purchaseEur: 0, transferType: 'SHARDS', leagueSlug: null }, // craftée
+      { playerSlug: 'd', playerName: 'D', seasonYear: 2026, purchaseEur: 15.49, transferType: 'INSTANT_BUY', leagueSlug: null }, // lot de 2 acheté chez Sorare
     ]);
     expect(f.requests.map((r) => r.body.variables)).toEqual([{ slug: 'delflacito', after: null, first: 50 }, { slug: 'delflacito', after: 'p2', first: 50 }]);
     expect(await client.userCards('inconnu', rates)).toBeNull();

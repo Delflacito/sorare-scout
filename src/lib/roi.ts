@@ -1,3 +1,4 @@
+import type { SquadEntry } from '@/components/SquadBuilder';
 import { CONTENDER_SLUGS } from '@/lib/competitions';
 
 /** Championnats suivis dans la page ROI ; Contender regroupe les championnats de deuxième rang. */
@@ -102,6 +103,19 @@ export function parseRoi(x: unknown): RoiData | null {
     };
   }
   return out;
+}
+
+/**
+ * Prix payé pour chaque carte de la galerie : celui saisi à la main dans Mon effectif, sinon celui de Sorare, sinon celui
+ * de l'effectif. L'effectif n'a qu'une ligne par joueur : elle vaut pour la première carte du joueur, comme à l'import.
+ */
+export function paidPrices(cards: { playerSlug: string; purchaseEur: number | null }[], squad: SquadEntry[] | null): (number | null)[] {
+  const typed = new Map((squad ?? []).filter((e) => e.status === 'owned' && e.purchasePrice !== null).map((e) => [e.slug, e]));
+  return cards.map((c) => {
+    const e = typed.get(c.playerSlug);
+    typed.delete(c.playerSlug);
+    return (e?.manualPrice ? e.purchasePrice : null) ?? c.purchaseEur ?? e?.purchasePrice ?? null;
+  });
 }
 
 /** Cartes possédées d'un championnat, lues dans la galerie Sorare et valorisées au prix du marché. */

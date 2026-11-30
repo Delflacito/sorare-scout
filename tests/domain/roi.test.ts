@@ -1,6 +1,23 @@
-import { breakEven, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
+import { breakEven, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
 
 describe('ROI', () => {
+  it('prix d’achat : saisi à la main dans Mon effectif d’abord, puis Sorare, puis effectif (première carte du joueur)', () => {
+    const cards = [
+      { playerSlug: 'a', purchaseEur: null }, { playerSlug: 'a', purchaseEur: null }, // doublon : seule la première prend le prix saisi
+      { playerSlug: 'b', purchaseEur: 12 }, // prix saisi à la main : il prime
+      { playerSlug: 'c', purchaseEur: 7 }, // prix de l'effectif venu de Sorare : celui de Sorare prime
+      { playerSlug: 'd', purchaseEur: null }, // absent de l'effectif
+      { playerSlug: 'e', purchaseEur: null }, // visé, pas possédé
+    ];
+    expect(paidPrices(cards, [
+      { slug: 'a', competition: 'liga', status: 'owned', purchasePrice: 20, fromSorare: true },
+      { slug: 'b', competition: 'liga', status: 'owned', purchasePrice: 30, fromSorare: true, manualPrice: true },
+      { slug: 'c', competition: 'liga', status: 'owned', purchasePrice: 5, fromSorare: true },
+      { slug: 'e', competition: 'liga', status: 'target', purchasePrice: 9 },
+    ])).toEqual([20, null, 30, 7, null, null]);
+    expect(paidPrices(cards, null)).toEqual([null, null, 12, 7, null, null]);
+  });
+
   it('championnats regroupés, Contender compris', () => {
     expect(roiGroupOf('eredivisie')).toBe('eredivisie');
     expect(roiGroupOf('ligue-2-fr')).toBe('contender');
