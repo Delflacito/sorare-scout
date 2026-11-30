@@ -157,9 +157,30 @@ export function upsertWeek(history: RoiWeek[], entry: RoiWeek): RoiWeek[] {
   return [...history.filter((h) => h.week !== entry.week), entry].sort((a, b) => a.week.localeCompare(b.week)).slice(-104);
 }
 
-/** Streaks d'un palier en euros qu'il faut encore gagner pour couvrir l'investi (hors valeur des cartes) ; vide si c'est fait. */
-export function breakEven(group: RoiGroup, t: RoiTotals): { score: number; eur: number; count: number }[] {
-  const remaining = t.invested - t.gains;
-  if (remaining <= 0) return [];
-  return STREAK_TIERS[group].filter((x) => x.eur).map((x) => ({ score: x.score, eur: x.eur!, count: Math.ceil(remaining / x.eur!) }));
+/** Streaks visées au palier 4 sur la saison (ceux du haut ne sont jamais comptés : c'est du bonus). */
+export const P4_GOAL = 3;
+
+export interface BreakEvenPlan {
+  /** Reste à gagner pour couvrir l'investi (hors valeur des cartes). */
+  remaining: number;
+  /** P4 : déjà faites, encore à faire pour atteindre l'objectif (moins s'il en faut moins). */
+  p4: { score: number; eur: number; done: number; todo: number };
+  /** Reste après ces P4, puis au choix : combien de P3 ou de P2 (paliers en euros seulement). */
+  rest: number;
+  then: { level: 2 | 3; score: number; eur: number; count: number }[];
+}
+
+/** Plan réaliste pour rentrer dans ses frais : 3 streaks au P4, le reste au P3 ou au P2 (P1 = premier palier) ; null si c'est fait. */
+export function breakEven(group: RoiGroup, t: RoiTotals, streaks: Record<string, number>): BreakEvenPlan | null {
+  const remaining = Math.round((t.invested - t.gains) * 100) / 100;
+  if (remaining <= 0) return null;
+  const tiers = STREAK_TIERS[group];
+  const p4 = tiers[3];
+  const eur4 = p4.eur ?? 0;
+  const done = streaks[String(p4.score)] ?? 0;
+  const todo = Math.min(Math.max(0, P4_GOAL - done), eur4 ? Math.ceil(remaining / eur4) : 0);
+  const rest = Math.max(0, Math.round((remaining - todo * eur4) * 100) / 100);
+  const then = rest > 0 ? ([[3, tiers[2]], [2, tiers[1]]] as const).filter(([, x]) => x.eur)
+    .map(([level, x]) => ({ level, score: x.score, eur: x.eur!, count: Math.ceil(rest / x.eur!) })) : [];
+  return { remaining, p4: { score: p4.score, eur: eur4, done, todo }, rest, then };
 }

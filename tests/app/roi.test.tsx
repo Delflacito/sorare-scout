@@ -29,6 +29,10 @@ describe('page ROI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Streaks à 410 points : un de plus' }));
     const ere = within(list).getByRole('button', { name: /^Eredivisie/ });
     await waitFor(() => expect(ere).toHaveTextContent('+10 %')); // ROI avec cartes : (50 + 60 − 100) / 100
+    // objectif : reste 50 €, un 3e P4 (25 €), puis 25 € en P3 (5 €) ou en P2 (3 €)
+    const plan = screen.getByText(/Pour rentrer dans tes frais/).parentElement!;
+    expect(plan).toHaveTextContent('1 streak au P4 (410 pts, 25 €) en plus des 2 déjà faites');
+    expect(plan).toHaveTextContent('puis, pour les 25 € restants, au choix : 5 streaks au P3 (380 pts, 5,00 €) ou 9 streaks au P2 (360 pts, 3,00 €)');
     expect(screen.getByText('ROI brut', { selector: '.roi-badge span' }).parentElement).toHaveTextContent('−50 %');
     expect(screen.getByText('ROI avec la valeur des cartes').nextSibling).toHaveTextContent('−26 %'); // (50 + 210 − 350) / 350
     await waitFor(() => expect(puts.at(-1)).toEqual({ eredivisie: { streaks: { 410: 2 }, sold: [] } }));

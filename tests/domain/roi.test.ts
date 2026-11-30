@@ -1,4 +1,4 @@
-import { breakEven, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
+import { breakEven, emptyManual, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
 
 describe('ROI', () => {
   it('prix d’achat : saisi à la main dans Mon effectif d’abord, puis Sorare, puis effectif (première carte du joueur)', () => {
@@ -67,13 +67,23 @@ describe('ROI', () => {
     expect(upsertWeek(h, { week: '2026-11-02', invested: 12, gains: 3, value: 9 }).map((w) => [w.week, w.gains])).toEqual([['2026-10-26', 1], ['2026-11-02', 3]]);
   });
 
-  it('seuil de rentabilité : streaks en euros restant à gagner pour couvrir l’investi', () => {
-    const owned = { cards: 1, invested: 120, unknownPurchase: 0, value: 0, unpriced: 0 };
-    const t = roiTotals('eredivisie', owned, { streaks: { 410: 1 }, sold: [] }); // reste 95 €
-    expect(breakEven('eredivisie', t)).toEqual([
-      { score: 360, eur: 3, count: 32 }, { score: 380, eur: 5, count: 19 }, { score: 410, eur: 25, count: 4 },
-      { score: 440, eur: 100, count: 1 }, { score: 460, eur: 1000, count: 1 },
-    ]);
-    expect(breakEven('eredivisie', roiTotals('eredivisie', owned, { streaks: { 440: 2 }, sold: [] }))).toEqual([]);
+  it('objectif : 3 streaks au P4 (palier du haut jamais compté), le reste au P3 ou au P2', () => {
+    const owned = (invested: number) => ({ cards: 1, invested, unknownPurchase: 0, value: 0, unpriced: 0 });
+    const m = { streaks: { 410: 1 }, sold: [] }; // Eredivisie : 1 × P4 déjà fait (25 €), reste 95 €
+    expect(breakEven('eredivisie', roiTotals('eredivisie', owned(120), m), m.streaks)).toEqual({
+      remaining: 95, p4: { score: 410, eur: 25, done: 1, todo: 2 }, rest: 45,
+      then: [{ level: 3, score: 380, eur: 5, count: 9 }, { level: 2, score: 360, eur: 3, count: 15 }],
+    });
+    // Contender : le P2 rapporte de l'essence, seul le P3 compte en euros
+    expect(breakEven('contender', roiTotals('contender', owned(50), emptyManual()), {})).toEqual({
+      remaining: 50, p4: { score: 410, eur: 10, done: 0, todo: 3 }, rest: 20, then: [{ level: 3, score: 380, eur: 2, count: 10 }],
+    });
+    // Moins de 3 P4 suffisent
+    expect(breakEven('contender', roiTotals('contender', owned(15), emptyManual()), {})).toEqual({
+      remaining: 15, p4: { score: 410, eur: 10, done: 0, todo: 2 }, rest: 0, then: [],
+    });
+    expect(breakEven('premier', roiTotals('premier', owned(10), emptyManual()), {})?.p4.score).toBe(400);
+    const paid = { streaks: { 440: 2 }, sold: [] };
+    expect(breakEven('eredivisie', roiTotals('eredivisie', owned(120), paid), paid.streaks)).toBeNull();
   });
 });

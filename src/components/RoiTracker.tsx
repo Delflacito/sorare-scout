@@ -87,15 +87,32 @@ function AddToTotal({ label, total, format, integer, onChange }: {
   );
 }
 
-/** Seuil de rentabilité : combien de streaks d'un palier il faut encore pour couvrir l'investi (sans compter la valeur des cartes). */
-function BreakEven({ group, t }: { group: RoiGroup; t: RoiTotals }) {
-  const need = breakEven(group, t);
+const streaksTxt = (n: number) => `streak${n > 1 ? 's' : ''}`;
+
+/** Objectif pour couvrir l'investi (sans la valeur des cartes) : 3 streaks au P4, le reste au P3 ou au P2, palier du haut en bonus. */
+function BreakEven({ group, t, streaks }: { group: RoiGroup; t: RoiTotals; streaks: Record<string, number> }) {
+  const plan = breakEven(group, t, streaks);
   if (!t.invested) return null;
-  if (!need.length) return <p className="roi-breakeven ok">✓ Investi remboursé par les gains : tout le reste est du bénéfice.</p>;
+  if (!plan) return <p className="roi-breakeven ok">✓ Investi remboursé par les gains : tout le reste est du bénéfice.</p>;
+  const { p4, then } = plan;
   return (
     <div className="roi-breakeven">
-      <p>Pour rentrer dans tes frais, il te reste <strong>{fmtEur(t.invested - t.gains)}</strong> à gagner, soit au choix :</p>
-      <ul>{need.map((x) => <li key={x.score}><strong>{x.count}</strong> streak{x.count > 1 ? 's' : ''} à {x.score} pts <span className="muted">({fmtEur(x.eur)})</span></li>)}</ul>
+      <p>Pour rentrer dans tes frais, il te reste <strong>{fmtEur(plan.remaining)}</strong> à gagner (palier du haut non compté : c’est du bonus) :</p>
+      <ul>
+        <li>
+          <strong>{p4.todo}</strong> {streaksTxt(p4.todo)} au P4 <span className="muted">({p4.score} pts, {fmtEur(p4.eur)})</span>
+          {p4.done > 0 && ` en plus des ${p4.done} déjà faite${p4.done > 1 ? 's' : ''}`}
+          {plan.rest <= 0 && ' : ça suffit'}
+        </li>
+        {then.length > 0 && (
+          <li>
+            puis, pour les {fmtEur(plan.rest)} restants{then.length > 1 ? ', au choix' : ''} :{' '}
+            {then.map((x, i) => (
+              <span key={x.level}>{i > 0 && ' ou '}<strong>{x.count}</strong> {streaksTxt(x.count)} au P{x.level} <span className="muted">({x.score} pts, {fmtEur(x.eur)})</span></span>
+            ))}
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
@@ -145,7 +162,7 @@ function Detail({ group, owned, manual, t, onChange }: {
         <div><dt>Cartes aujourd’hui</dt><dd>{fmtEur(t.value)}</dd></div>
         <div><dt>Essence</dt><dd>{t.essence.toLocaleString('fr-FR')}</dd></div>
       </dl>
-      <BreakEven group={group} t={t} />
+      <BreakEven group={group} t={t} streaks={manual.streaks} />
       {(owned.unknownPurchase > 0 || owned.unpriced > 0) && (
         <p className="note">
           {owned.cards} cartes de la saison en galerie.
