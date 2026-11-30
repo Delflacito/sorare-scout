@@ -1,4 +1,4 @@
-import { breakEven, emptyManual, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
+import { ROI_GROUPS, STREAK_PLANS, STREAK_TIERS, breakEven, emptyManual, paidPrices, parseRoi, roiGroupOf, roiTotals, upsertWeek, weekOf } from '@/lib/roi';
 
 describe('ROI', () => {
   it('prix d’achat : saisi à la main dans Mon effectif d’abord, puis Sorare, puis effectif (première carte du joueur)', () => {
@@ -67,23 +67,29 @@ describe('ROI', () => {
     expect(upsertWeek(h, { week: '2026-11-02', invested: 12, gains: 3, value: 9 }).map((w) => [w.week, w.gains])).toEqual([['2026-10-26', 1], ['2026-11-02', 3]]);
   });
 
-  it('objectif : 3 streaks au P4 (palier du haut jamais compté), le reste au P3 ou au P2', () => {
+  it('objectif par championnat : streaks visées par palier (au-dessus : bonus), le reste dans les paliers en dessous', () => {
     const owned = (invested: number) => ({ cards: 1, invested, unknownPurchase: 0, value: 0, unpriced: 0 });
-    const m = { streaks: { 410: 1 }, sold: [] }; // Eredivisie : 1 × P4 déjà fait (25 €), reste 95 €
-    expect(breakEven('eredivisie', roiTotals('eredivisie', owned(120), m), m.streaks)).toEqual({
-      remaining: 95, p4: { score: 410, eur: 25, done: 1, todo: 2 }, rest: 45,
-      then: [{ level: 3, score: 380, eur: 5, count: 9 }, { level: 2, score: 360, eur: 3, count: 15 }],
+    // Eredivisie : 3 × 440 (100 €) et 5 × 410 (25 €, 1 déjà faite) ; reste 575 − 300 − 100 = 175 € au P3 (5 €) ou au P2 (3 €)
+    const m = { streaks: { 410: 1 }, sold: [] };
+    expect(breakEven('eredivisie', roiTotals('eredivisie', owned(600), m), m.streaks)).toEqual({
+      remaining: 575,
+      goals: [{ level: 5, score: 440, eur: 100, goal: 3, done: 0, todo: 3 }, { level: 4, score: 410, eur: 25, goal: 5, done: 1, todo: 4 }],
+      rest: 175, then: [{ level: 3, score: 380, eur: 5, count: 35 }, { level: 2, score: 360, eur: 3, count: 59 }],
     });
-    // Contender : le P2 rapporte de l'essence, seul le P3 compte en euros
-    expect(breakEven('contender', roiTotals('contender', owned(50), emptyManual()), {})).toEqual({
-      remaining: 50, p4: { score: 410, eur: 10, done: 0, todo: 3 }, rest: 20, then: [{ level: 3, score: 380, eur: 2, count: 10 }],
+    // Contender : 4 × 440 (50 €), le reste au P4 (10 €) ou au P3 (2 €) ; le P2 rapporte de l'essence
+    expect(breakEven('contender', roiTotals('contender', owned(300), emptyManual()), {})).toEqual({
+      remaining: 300, goals: [{ level: 5, score: 440, eur: 50, goal: 4, done: 0, todo: 4 }],
+      rest: 100, then: [{ level: 4, score: 410, eur: 10, count: 10 }, { level: 3, score: 380, eur: 2, count: 50 }],
     });
-    // Moins de 3 P4 suffisent
-    expect(breakEven('contender', roiTotals('contender', owned(15), emptyManual()), {})).toEqual({
-      remaining: 15, p4: { score: 410, eur: 10, done: 0, todo: 2 }, rest: 0, then: [],
-    });
-    expect(breakEven('premier', roiTotals('premier', owned(10), emptyManual()), {})?.p4.score).toBe(400);
+    // Plan plus que suffisant : marge, rien à ajouter
+    expect(breakEven('contender', roiTotals('contender', owned(150), emptyManual()), {})).toMatchObject({ rest: -50, then: [] });
     const paid = { streaks: { 440: 2 }, sold: [] };
     expect(breakEven('eredivisie', roiTotals('eredivisie', owned(120), paid), paid.streaks)).toBeNull();
+  });
+
+  it('plans : chaque palier visé existe dans le barème du championnat', () => {
+    for (const g of ROI_GROUPS) {
+      for (const score of Object.keys(STREAK_PLANS[g.key])) expect(STREAK_TIERS[g.key].map((x) => String(x.score))).toContain(score);
+    }
   });
 });

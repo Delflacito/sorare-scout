@@ -89,29 +89,32 @@ function AddToTotal({ label, total, format, integer, onChange }: {
 
 const streaksTxt = (n: number) => `streak${n > 1 ? 's' : ''}`;
 
-/** Objectif pour couvrir l'investi (sans la valeur des cartes) : 3 streaks au P4, le reste au P3 ou au P2, palier du haut en bonus. */
+const tierTxt = (x: { level: number; score: number; eur: number }) => <>au P{x.level} <span className="muted">({x.score} pts, {fmtEur(x.eur)})</span></>;
+
+/** Objectif pour couvrir l'investi (sans la valeur des cartes) : streaks visées du championnat, puis le reste aux paliers plus bas. */
 function BreakEven({ group, t, streaks }: { group: RoiGroup; t: RoiTotals; streaks: Record<string, number> }) {
   const plan = breakEven(group, t, streaks);
   if (!t.invested) return null;
   if (!plan) return <p className="roi-breakeven ok">✓ Investi remboursé par les gains : tout le reste est du bénéfice.</p>;
-  const { p4, then } = plan;
+  const { goals, then, rest } = plan;
   return (
     <div className="roi-breakeven">
-      <p>Pour rentrer dans tes frais, il te reste <strong>{fmtEur(plan.remaining)}</strong> à gagner (palier du haut non compté : c’est du bonus) :</p>
+      <p>Pour rentrer dans tes frais, il te reste <strong>{fmtEur(plan.remaining)}</strong> à gagner (paliers plus hauts non comptés : c’est du bonus) :</p>
       <ul>
-        <li>
-          <strong>{p4.todo}</strong> {streaksTxt(p4.todo)} au P4 <span className="muted">({p4.score} pts, {fmtEur(p4.eur)})</span>
-          {p4.done > 0 && ` en plus des ${p4.done} déjà faite${p4.done > 1 ? 's' : ''}`}
-          {plan.rest <= 0 && ' : ça suffit'}
-        </li>
+        {goals.map((g) => (
+          <li key={g.score}>
+            {g.todo > 0
+              ? <><strong>{g.todo}</strong> {streaksTxt(g.todo)} {tierTxt(g)}{g.done > 0 && ` en plus des ${g.done} déjà faite${g.done > 1 ? 's' : ''}`}</>
+              : <>✓ {g.goal} {streaksTxt(g.goal)} {tierTxt(g)} : objectif atteint</>}
+          </li>
+        ))}
         {then.length > 0 && (
           <li>
-            puis, pour les {fmtEur(plan.rest)} restants{then.length > 1 ? ', au choix' : ''} :{' '}
-            {then.map((x, i) => (
-              <span key={x.level}>{i > 0 && ' ou '}<strong>{x.count}</strong> {streaksTxt(x.count)} au P{x.level} <span className="muted">({x.score} pts, {fmtEur(x.eur)})</span></span>
-            ))}
+            puis, pour les {fmtEur(rest)} restants{then.length > 1 ? ', au choix' : ''} :{' '}
+            {then.map((x, i) => <span key={x.level}>{i > 0 && ' ou '}<strong>{x.count}</strong> {streaksTxt(x.count)} {tierTxt(x)}</span>)}
           </li>
         )}
+        {rest <= 0 && <li>Ça suffit{rest < 0 ? `, avec ${fmtEur(-rest)} de marge` : ''}.</li>}
       </ul>
     </div>
   );

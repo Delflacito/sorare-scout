@@ -157,30 +157,44 @@ export function upsertWeek(history: RoiWeek[], entry: RoiWeek): RoiWeek[] {
   return [...history.filter((h) => h.week !== entry.week), entry].sort((a, b) => a.week.localeCompare(b.week)).slice(-104);
 }
 
-/** Streaks visées au palier 4 sur la saison (ceux du haut ne sont jamais comptés : c'est du bonus). */
-export const P4_GOAL = 3;
+/** Streaks visées sur la saison par palier (score → nombre), choisies par le manager ; les paliers au-dessus sont du bonus. */
+export const STREAK_PLANS: Record<RoiGroup, Record<number, number>> = {
+  eredivisie: { 440: 3, 410: 5 },
+  primeira: { 440: 2, 410: 4 },
+  jupiler: { 440: 3, 410: 5 },
+  ligue1: { 440: 1, 410: 2 },
+  ecosse: { 440: 1 },
+  premier: { 430: 1, 400: 2 },
+  liga: { 440: 1, 420: 2 },
+  bundesliga: { 440: 1, 420: 2 },
+  contender: { 440: 4 },
+};
 
+type Level = { level: number; score: number; eur: number };
 export interface BreakEvenPlan {
   /** Reste à gagner pour couvrir l'investi (hors valeur des cartes). */
   remaining: number;
-  /** P4 : déjà faites, encore à faire pour atteindre l'objectif (moins s'il en faut moins). */
-  p4: { score: number; eur: number; done: number; todo: number };
-  /** Reste après ces P4, puis au choix : combien de P3 ou de P2 (paliers en euros seulement). */
+  /** Paliers visés, du plus haut au plus bas : objectif, déjà faites, encore à faire. */
+  goals: (Level & { goal: number; done: number; todo: number })[];
+  /** Reste après ces streaks (négatif : marge), puis au choix : combien de streaks à un palier en euros plus bas. */
   rest: number;
-  then: { level: 2 | 3; score: number; eur: number; count: number }[];
+  then: (Level & { count: number })[];
 }
 
-/** Plan réaliste pour rentrer dans ses frais : 3 streaks au P4, le reste au P3 ou au P2 (P1 = premier palier) ; null si c'est fait. */
+const cents = (x: number) => Math.round(x * 100) / 100;
+
+/** Plan pour rentrer dans ses frais (P1 = premier palier) : streaks visées du championnat, puis le reste plus bas ; null si c'est fait. */
 export function breakEven(group: RoiGroup, t: RoiTotals, streaks: Record<string, number>): BreakEvenPlan | null {
-  const remaining = Math.round((t.invested - t.gains) * 100) / 100;
+  const remaining = cents(t.invested - t.gains);
   if (remaining <= 0) return null;
-  const tiers = STREAK_TIERS[group];
-  const p4 = tiers[3];
-  const eur4 = p4.eur ?? 0;
-  const done = streaks[String(p4.score)] ?? 0;
-  const todo = Math.min(Math.max(0, P4_GOAL - done), eur4 ? Math.ceil(remaining / eur4) : 0);
-  const rest = Math.max(0, Math.round((remaining - todo * eur4) * 100) / 100);
-  const then = rest > 0 ? ([[3, tiers[2]], [2, tiers[1]]] as const).filter(([, x]) => x.eur)
-    .map(([level, x]) => ({ level, score: x.score, eur: x.eur!, count: Math.ceil(rest / x.eur!) })) : [];
-  return { remaining, p4: { score: p4.score, eur: eur4, done, todo }, rest, then };
+  const plan = STREAK_PLANS[group];
+  const levels = STREAK_TIERS[group].map((x, i) => ({ level: i + 1, score: x.score, eur: x.eur ?? 0 })).reverse();
+  const goals = levels.filter((x) => plan[x.score]).map((x) => {
+    const done = streaks[String(x.score)] ?? 0;
+    return { ...x, goal: plan[x.score], done, todo: Math.max(0, plan[x.score] - done) };
+  });
+  const rest = cents(remaining - goals.reduce((n, g) => n + g.todo * g.eur, 0));
+  const lowest = Math.min(...goals.map((g) => g.score));
+  const then = rest > 0 ? levels.filter((x) => x.score < lowest && x.eur).map((x) => ({ ...x, count: Math.ceil(rest / x.eur) })) : [];
+  return { remaining, goals, rest, then };
 }
