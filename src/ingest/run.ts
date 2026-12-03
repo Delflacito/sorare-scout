@@ -49,7 +49,7 @@ async function main() {
     // Marché après les agrégats : la valeur estimée et le potentiel s'appuient sur les résumés et le prochain match.
     // Ventes par rotation (une requête par joueur), puis planchers de tous les joueurs (100 par requête) et prix recalculés.
     const market = await importMarket(deps, { deadline: Date.now() + 20 * 60_000, concurrency: 3 });
-    const floors = await refreshFloors(deps);
+    const floors = await refreshFloors(deps, 5 * 60);
     console.log(`Marché : ventes de ${market.updated} joueurs, planchers de ${floors.updated}, ${floors.priced} cotés`);
     // Une alerte ratée ne doit pas faire échouer l'import.
     await sendAlert(createQueries(sql)).then((sent) => console.log(sent ? 'Alerte envoyée' : 'Pas d’alerte'), (e) => console.error(`Alerte non envoyée : ${(e as Error).message}`));

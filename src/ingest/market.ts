@@ -92,11 +92,13 @@ export function computeMarket(inputs: MarketInputRow[], now = Date.now()): Playe
 }
 
 /**
- * Planchers de tous les joueurs suivis relus chez Sorare (≈ 90 requêtes, moins d'une minute), puis prix recalculés : les
- * ventes, une requête par joueur, ne sont relues que par rotation à l'import quotidien (un tiers des joueurs par jour).
+ * Planchers de tous les joueurs suivis relus chez Sorare (≈ 90 requêtes de 100 joueurs), puis prix recalculés : les ventes,
+ * une requête par joueur, ne sont relues que par rotation à l'import quotidien (un tiers des joueurs par jour).
+ * Arrêt après `seconds` pour laisser le temps du recalcul (fonction Vercel limitée à 60 s) : les joueurs non relus sont ceux
+ * dont les ventes viennent d'être relues, donc avec un plancher récent.
  */
-export async function refreshFloors(deps: MarketDeps): Promise<{ updated: number; priced: number; errors: string[] }> {
-  const r = await importMarket(deps, { floorsOnly: true, batchSize: 100, concurrency: 4, deadline: Date.now() + 3 * 60_000 });
+export async function refreshFloors(deps: MarketDeps, seconds = 40): Promise<{ updated: number; priced: number; errors: string[] }> {
+  const r = await importMarket(deps, { floorsOnly: true, batchSize: 100, concurrency: 8, deadline: Date.now() + seconds * 1000 });
   return { ...r, priced: await recomputeMarket(deps.repo) };
 }
 

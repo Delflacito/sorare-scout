@@ -5,6 +5,8 @@ import { refreshFloors } from '@/ingest/market';
 import { createSorareClient } from '@/sources/sorare';
 
 export const dynamic = 'force-dynamic';
+/** Relecture (≈ 40 s) puis recalcul : 60 s, le maximum de la formule gratuite de Vercel hors fluid compute. */
+export const maxDuration = 60;
 
 /** Prix plus vieux que cela : relus à la prochaine visite. */
 const STALE_MINUTES = 15;
