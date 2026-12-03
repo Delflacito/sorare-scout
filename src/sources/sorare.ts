@@ -96,15 +96,16 @@ export interface SorareUserCard {
   playerSlug: string; playerName: string; seasonYear: number | null; purchaseEur: number | null; transferType: string | null; leagueSlug: string | null;
 }
 export interface SorareSale { date: string; eur: number; seasonYear: number | null; auction: boolean; dealType: string | null }
-/** Marché Limited d'un joueur (prix en euros). */
-export interface SorarePlayerMarket {
+/** Prix planchers Limited d'un joueur (en euros). */
+export interface SorareFloor {
   slug: string;
   /** Carte de la saison en cours la moins chère en vente. */
   floorInSeason: number | null;
   /** Carte d'une saison passée (Classic) la moins chère en vente, si c'est la moins chère toutes saisons confondues. */
   floorClassic: number | null;
-  sales: SorareSale[];
 }
+/** Marché Limited d'un joueur : planchers et dernières ventes. */
+export interface SorarePlayerMarket extends SorareFloor { sales: SorareSale[] }
 interface RawAmounts { eurCents: number | null; usdCents: number | null; gbpCents?: number | null; wei: string | null }
 interface RawPriced { seasonYear: number | null; liveSingleSaleOffer: { receiverSide: { amounts: RawAmounts | null } | null } | null }
 interface RawOffer {
@@ -307,17 +308,32 @@ export function createSorareClient(apiKey: string | undefined, fetchImpl: typeof
      * `season` : année de début de la saison en cours.
      */
     async playerMarkets(slugs: string[], rates: ExchangeRates, season: number, sales = 50): Promise<SorarePlayerMarket[]> {
+      type RawSales = { tokenPrices: { nodes: { date: string; amounts: RawAmounts | null; card: { seasonYear: number | null } | null; deal?: { __typename: string } | null }[] } | null };
+      const result: SorarePlayerMarket[] = [];
+      for (const f of await this.playerFloors(slugs, rates, season)) {
+        const s = await query<{ anyPlayer: RawSales | null }>(PLAYER_SALES_QUERY, { slug: f.slug, last: sales });
+        result.push({
+          ...f,
+          sales: (s.anyPlayer?.tokenPrices?.nodes ?? [])
+            .map((n) => ({ date: n.date, eur: toEuros(n.amounts, rates), seasonYear: n.card?.seasonYear ?? null, auction: n.deal?.__typename === 'TokenAuction', dealType: n.deal?.__typename ?? null }))
+            .filter((x): x is SorareSale => x.eur !== null && x.eur > 0),
+        });
+      }
+      return result;
+    },
+
+    /** Prix planchers Limited seuls (100 joueurs au plus par appel, limite de Sorare), sans les ventes. */
+    async playerFloors(slugs: string[], rates: ExchangeRates, season: number): Promise<SorareFloor[]> {
       if (!slugs.length) return [];
       type RawFloors = { slug: string; inSeason: RawPriced | null; anySeason: RawPriced | null };
-      type RawSales = { tokenPrices: { nodes: { date: string; amounts: RawAmounts | null; card: { seasonYear: number | null } | null; deal?: { __typename: string } | null }[] } | null };
       const d = await query<{ players: (RawFloors | null)[] }>(PLAYER_FLOORS_QUERY, { slugs });
       const offer = (c: RawPriced | null) => toEuros(c?.liveSingleSaleOffer?.receiverSide?.amounts, rates);
-      const result: SorarePlayerMarket[] = [];
+      const result: SorareFloor[] = [];
       for (const p of d.players.filter((x): x is RawFloors => !!x?.slug)) {
-        const s = await query<{ anyPlayer: RawSales | null }>(PLAYER_SALES_QUERY, { slug: p.slug, last: sales });
         let floorInSeason = p.inSeason?.seasonYear === season ? offer(p.inSeason) : null;
-        // Plancher vide alors que des cartes sont en vente : la moins chère des offres Limited de la saison.
-        if (floorInSeason === null) {
+        // Carte la moins chère annoncée mais son offre vient de disparaître (vendue ou retirée) : la moins chère des offres
+        // Limited de la saison. Sans carte annoncée, rien en vente (vérifié en décembre 2026) : pas de requête de plus.
+        if (floorInSeason === null && p.inSeason) {
           const o = await query<{ tokens: { liveSingleSaleOffers: { nodes: RawOffer[] } } }>(PLAYER_OFFERS_QUERY, { slug: p.slug });
           const prices = o.tokens.liveSingleSaleOffers.nodes
             .filter((n) => n.senderSide?.anyCards.length === 1 && n.senderSide.anyCards[0].rarityTyped === 'limited' && n.senderSide.anyCards[0].seasonYear === season)
@@ -325,14 +341,7 @@ export function createSorareClient(apiKey: string | undefined, fetchImpl: typeof
             .filter((x): x is number => x !== null && x > 0);
           floorInSeason = prices.length ? Math.min(...prices) : null;
         }
-        result.push({
-          slug: p.slug,
-          floorInSeason,
-          floorClassic: p.anySeason && p.anySeason.seasonYear !== season ? offer(p.anySeason) : null,
-          sales: (s.anyPlayer?.tokenPrices?.nodes ?? [])
-            .map((n) => ({ date: n.date, eur: toEuros(n.amounts, rates), seasonYear: n.card?.seasonYear ?? null, auction: n.deal?.__typename === 'TokenAuction', dealType: n.deal?.__typename ?? null }))
-            .filter((x): x is SorareSale => x.eur !== null && x.eur > 0),
-        });
+        result.push({ slug: p.slug, floorInSeason, floorClassic: p.anySeason && p.anySeason.seasonYear !== season ? offer(p.anySeason) : null });
       }
       return result;
     },

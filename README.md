@@ -50,7 +50,9 @@ Le premier import récupère l'historique de la saison (une requête par match).
 Les erreurs éventuelles sont visibles dans `/admin/imports`.
 
 Import automatique : le workflow `.github/workflows/ingest.yml` est planifié chaque jour (GitHub le démarre avec plusieurs heures de retard,
-l'heure demandée en tient compte) ; `market.yml` rafraîchit tous les prix, lancé à la main (Actions → Marché des cartes → Run workflow). Créer dans GitHub
+l'heure demandée en tient compte) ; `market.yml` rafraîchit tous les prix et toutes les ventes, lancé à la main (Actions → Marché des cartes → Run workflow).
+Les prix planchers de tous les joueurs sont aussi relus chez Sorare par le site lui-même (`/api/prix`, appelé à l'ouverture d'une page puis
+toutes les 10 minutes) dès qu'ils ont plus de 15 minutes : il faut `SORARE_API_KEY` dans les variables de Vercel. Créer dans GitHub
 (Settings → Secrets and variables → Actions) les secrets `SORARE_API_KEY` et `DATABASE_URL`.
 
 ## Site

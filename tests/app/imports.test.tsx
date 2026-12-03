@@ -4,9 +4,10 @@ import type { ImportRunView } from '@/db/queries';
 
 const getLastRun = vi.fn<() => Promise<ImportRunView | null>>();
 const getLastSuccessfulImport = vi.fn<() => Promise<string | null>>();
+const getPricesUpdatedAt = vi.fn<() => Promise<string | null>>(async () => null);
 vi.mock('@/db/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/db/queries')>()),
-  getQueries: () => ({ getLastRun, getLastSuccessfulImport }),
+  getQueries: () => ({ getLastRun, getLastSuccessfulImport, getPricesUpdatedAt }),
 }));
 
 const { default: Page } = await import('@/app/admin/imports/page');
@@ -41,6 +42,13 @@ describe('DataFooter', () => {
     getLastSuccessfulImport.mockResolvedValue('2026-10-28T05:20:00.000Z');
     render(await DataFooter());
     expect(screen.getByText(/Données au 28\/10\/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Prix au/)).toBeNull();
+  });
+  it('heure des derniers prix relus', async () => {
+    getLastSuccessfulImport.mockResolvedValue('2026-10-28T05:20:00.000Z');
+    getPricesUpdatedAt.mockResolvedValueOnce('2026-10-29T10:45:00.000Z');
+    render(await DataFooter());
+    expect(screen.getByText('Prix au 29/10/2026 11:45')).toBeInTheDocument();
   });
   it('base indisponible → pas de plantage', async () => {
     getLastSuccessfulImport.mockRejectedValue(new Error('DATABASE_URL manquant'));

@@ -4,6 +4,7 @@ import { DataFooter } from '@/components/DataFooter';
 import { NavTabs } from '@/components/NavTabs';
 import { PopDismiss } from '@/components/PopDismiss';
 import { PlayerSearch } from '@/components/PlayerSearch';
+import { PriceRefresh } from '@/components/PriceRefresh';
 import { TableSort } from '@/components/TableSort';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import './globals.css';
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </header>
         <div id="contenu" tabIndex={-1}>{children}</div>
         <DataFooter />
+        <PriceRefresh />
         <TableSort />
         <PopDismiss />
       </body>

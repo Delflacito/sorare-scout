@@ -5,8 +5,11 @@ import { ageAt } from '@/lib/format';
 import { seasonStart } from './leagues';
 
 export interface MarketDeps { sorare: SorareClient; repo: Repo }
-/** sales : nombre de dernières ventes demandées par joueur (50 par défaut ; davantage pour reconstituer l'historique). */
-export interface MarketOptions { deadline?: number; batchSize?: number; concurrency?: number; season?: number; sales?: number }
+/**
+ * sales : nombre de dernières ventes demandées par joueur (50 par défaut ; davantage pour reconstituer l'historique) ;
+ * floorsOnly : planchers seuls, sans les ventes (une requête pour 100 joueurs au lieu d'une par joueur).
+ */
+export interface MarketOptions { deadline?: number; batchSize?: number; concurrency?: number; season?: number; sales?: number; floorsOnly?: boolean }
 
 /** Prix planchers et dernières ventes Limited de chaque joueur des clubs suivis. */
 export async function importMarket(deps: MarketDeps, opts: MarketOptions = {}): Promise<{ updated: number; errors: string[] }> {
@@ -26,9 +29,15 @@ export async function importMarket(deps: MarketDeps, opts: MarketOptions = {}): 
     for (let batch = batches.shift(); batch; batch = batches.shift()) {
       if (opts.deadline !== undefined && Date.now() > opts.deadline) return;
       try {
-        const markets = await deps.sorare.playerMarkets(batch, rates, season, opts.sales);
-        await deps.repo.saveMarkets(markets, season);
-        updated += markets.length;
+        if (opts.floorsOnly) {
+          const floors = await deps.sorare.playerFloors(batch, rates, season);
+          await deps.repo.saveFloors(floors);
+          updated += floors.length;
+        } else {
+          const markets = await deps.sorare.playerMarkets(batch, rates, season, opts.sales);
+          await deps.repo.saveMarkets(markets, season);
+          updated += markets.length;
+        }
       } catch (e) {
         errors.push(`marché ${batch.join(', ')} : ${(e as Error).message}`);
       }
@@ -80,6 +89,15 @@ export function computeMarket(inputs: MarketInputRow[], now = Date.now()): Playe
       potentialPrice: potential, potentialGain: potential === null ? null : potential / x.referencePrice - 1,
     };
   });
+}
+
+/**
+ * Planchers de tous les joueurs suivis relus chez Sorare (≈ 90 requêtes, moins d'une minute), puis prix recalculés : les
+ * ventes, une requête par joueur, ne sont relues que par rotation à l'import quotidien (un tiers des joueurs par jour).
+ */
+export async function refreshFloors(deps: MarketDeps): Promise<{ updated: number; priced: number; errors: string[] }> {
+  const r = await importMarket(deps, { floorsOnly: true, batchSize: 100, concurrency: 4, deadline: Date.now() + 3 * 60_000 });
+  return { ...r, priced: await recomputeMarket(deps.repo) };
 }
 
 export async function recomputeMarket(repo: Repo): Promise<number> {

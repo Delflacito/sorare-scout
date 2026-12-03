@@ -467,6 +467,29 @@ function createBaseRepo(sql: Sql) {
       await sql`delete from card_sales where sold_at < now() - interval '120 days'`;
     },
 
+    /** Prix planchers seuls (relecture rapide) : la date du marché, qui fixe l'ordre de relecture des ventes, ne bouge pas. */
+    async saveFloors(floors: Omit<PlayerMarketInput, 'sales'>[]): Promise<void> {
+      if (!floors.length) return;
+      await sql`
+        update players p set floor_in_season = v.floor_in_season, floor_classic = v.floor_classic
+        from jsonb_to_recordset(${sql.json(floors.map((m) => ({ slug: m.slug, floor_in_season: m.floorInSeason, floor_classic: m.floorClassic })))})
+          as v(slug text, floor_in_season double precision, floor_classic double precision)
+        where p.sorare_slug = v.slug`;
+    },
+
+    /**
+     * Réserve la relecture des prix si le dernier calcul date de plus de `minutes` : vrai pour un seul appel à la fois
+     * (la ligne la plus récente est datée tout de suite, un appel simultané la trouve à jour).
+     */
+    async claimPriceRefresh(minutes: number): Promise<boolean> {
+      const rows = await sql`
+        update player_market set computed_at = now()
+        where player_id = (select player_id from player_market order by computed_at desc limit 1)
+          and computed_at < now() - make_interval(mins => ${minutes})
+        returning 1`;
+      return rows.length > 0;
+    },
+
     async marketInputs(): Promise<MarketInputRow[]> {
       const rows = await sql`
         with club as (
@@ -495,7 +518,9 @@ function createBaseRepo(sql: Sql) {
       }));
     },
 
+    /** En une transaction : jamais de table vide à l'affichage, deux calculs simultanés passent l'un après l'autre. */
     async replacePlayerMarket(rows: PlayerMarketRow[]): Promise<void> {
+      if ('begin' in sql) return void (await sql.begin((tx) => createBaseRepo(tx).replacePlayerMarket(rows)));
       await sql`delete from player_market`;
       for (const chunk of chunks(rows)) await sql`insert into player_market ${sql(chunk.map((r) => ({
         player_id: r.playerId, reference_price: r.referencePrice, recent_price: r.recentPrice, price_trend7: r.priceTrend7,

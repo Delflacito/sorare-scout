@@ -149,7 +149,23 @@ describe('client Sorare', () => {
     const [m] = await createSorareClient('k', f.impl).playerMarkets(['naif-aguerd'], { usdToEur: 1, gbpToEur: 1, weiToEur: 0 }, 2026);
     // Rare, Classic 2024 et lot de deux cartes écartés : 7,15 €
     expect(m.floorInSeason).toBe(7.15);
-    expect(f.requests.at(-1)!.body.variables).toEqual({ slug: 'naif-aguerd' });
+    expect(f.requests.find((r) => /PlayerOffers/.test(r.body.query))!.body.variables).toEqual({ slug: 'naif-aguerd' });
+  });
+
+  it('planchers seuls : une requête pour le lot, offres relues seulement si l’offre annoncée a disparu', async () => {
+    const f = fakeFetch([
+      [/PlayerFloors/, { data: { players: [
+        { slug: 'vendu', inSeason: { seasonYear: 2026, liveSingleSaleOffer: null }, anySeason: null },
+        { slug: 'rien-en-vente', inSeason: null, anySeason: null },
+      ] } }],
+      [/PlayerOffers/, { data: { tokens: { liveSingleSaleOffers: { nodes: [
+        { receiverSide: { amounts: { eurCents: 340, usdCents: null, wei: null } }, senderSide: { anyCards: [{ seasonYear: 2026, rarityTyped: 'limited' }] } },
+      ] } } } }],
+    ]);
+    const floors = await createSorareClient('k', f.impl).playerFloors(['vendu', 'rien-en-vente'], { usdToEur: 1, gbpToEur: 1, weiToEur: 0 }, 2026);
+    expect(floors).toEqual([{ slug: 'vendu', floorInSeason: 3.4, floorClassic: null }, { slug: 'rien-en-vente', floorInSeason: null, floorClassic: null }]);
+    // Ni ventes ni offres pour le joueur sans carte en vente
+    expect(f.requests.map((r) => r.body.variables)).toEqual([{ slugs: ['vendu', 'rien-en-vente'] }, { slug: 'vendu' }]);
   });
 
   it('marché : taux de change, prix planchers et ventes convertis en euros', async () => {

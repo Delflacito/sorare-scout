@@ -827,6 +827,12 @@ export function createQueries(sql: postgres.Sql) {
       return r ? (r.finished_at as Date).toISOString() : null;
     },
 
+    /** Dernier calcul des prix (planchers relus chez Sorare). */
+    async getPricesUpdatedAt(): Promise<string | null> {
+      const [r] = await sql`select max(computed_at) as at from player_market`;
+      return r?.at ? (r.at as Date).toISOString() : null;
+    },
+
     /** Clubs actuellement rattachés à une compétition suivie. */
     async listTeams(): Promise<{ slug: string; name: string; competitionSlug: string }[]> {
       const rows = await sql`select t.sorare_slug, t.name, c.slug as competition_slug from teams t join competitions c on c.id = t.competition_id

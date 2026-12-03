@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 import { describeDb, freshDb } from '../helpers/db';
 import { seedLeague } from '../helpers/seed';
 import type { MarketInputRow, Repo } from '@/db/repo';
-import { computeMarket, importMarket, recomputeMarket } from '@/ingest/market';
+import { computeMarket, importMarket, recomputeMarket, refreshFloors } from '@/ingest/market';
 import { createQueries } from '@/db/queries';
 import type { SorareClient, SorarePlayerMarket } from '@/sources/sorare';
 
@@ -140,6 +140,25 @@ describeDb('importMarket', () => {
     await recomputeMarket(repo); // deuxième calcul le même jour : une seule ligne de journal par joueur
     const [{ n }] = await sql`select count(*)::int as n from daily_snapshot where day = current_date and reference_price = 12.5`;
     expect(n).toBe(4);
+  });
+
+  it('planchers relus seuls : prix recalculés, ordre de relecture des ventes inchangé, une relecture à la fois', async () => {
+    await importMarket({ sorare: sorare([]), repo }, { season: 2026 });
+    await recomputeMarket(repo);
+    const dates = () => sql`select sorare_slug, market_updated_at from players where market_updated_at is not null order by 1`;
+    const before = await dates();
+    expect(await repo.claimPriceRefresh(15)).toBe(false); // prix calculés à l'instant
+    await sql`update player_market set computed_at = now() - interval '1 hour'`;
+    expect(await repo.claimPriceRefresh(15)).toBe(true);
+    expect(await repo.claimPriceRefresh(15)).toBe(false); // déjà réservée par l'appel précédent
+    const floors = {
+      exchangeRates: async () => ({ usdToEur: 0.9, weiToEur: 2e-15 }),
+      playerFloors: async (slugs: string[]) => slugs.map((slug) => ({ slug, floorInSeason: 6, floorClassic: null })),
+    } as unknown as SorareClient;
+    expect(await refreshFloors({ sorare: floors, repo })).toEqual({ updated: 4, priced: 4, errors: [] });
+    const [m] = await sql`select reference_price from player_market pm join players p on p.id = pm.player_id where p.sorare_slug = 'greenwood'`;
+    expect(m.reference_price).toBe(6);
+    expect(await dates()).toEqual(before);
   });
 
   it('plancher aberrant : joueur le plus cher et valeur du club pris aux dernières ventes', async () => {
